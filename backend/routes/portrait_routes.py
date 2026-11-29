@@ -20,9 +20,9 @@ from schemas import portrait_model
 REAL_IMG_BASE_URL = 'https://static.wikia.nocookie.net/akb48/images/'
 IMG_CACHE_DIR = os.path.join(BASE_DIR, 'instance', 'img_cache')
 # 缓存有效期：过期后再次请求时与原来源比对（测试阶段 10 分钟）
-CHECK_INTERVAL_SECONDS = 10 * 60
+CHECK_INTERVAL_SECONDS = 7 * 24 * 60 * 60
 # 浏览器缓存不超过上面的有效期，照片被停用后访客最迟这么久后也看不到
-BROWSER_CACHE_SECONDS = 10 * 60
+BROWSER_CACHE_SECONDS = 7 * 24 * 60 * 60
 UPSTREAM_TIMEOUT = 15
 
 _fetch_lock = threading.Lock()

@@ -203,6 +203,7 @@ onMounted(loadPortraits)
           <h3 class="group-title">
             <span>公式照</span>
             <span class="group-count">{{ kabeshaEntries.length }}</span>
+            <span class="group-note">来源于SNH48官方网站的，周童玥历年公式照。</span>
           </h3>
           <ul class="list-group photo-list mb-3">
             <li v-for="entry in kabeshaEntries" :key="entry.key" class="list-group-item">
@@ -228,6 +229,7 @@ onMounted(loadPortraits)
           <h3 class="group-title">
             <span>宣传照</span>
             <span class="group-count">{{ promoCount }}</span>
+            <span class="group-note">来源于SNH48官方微博的，周童玥参与的各项活动的宣传照。</span>
           </h3>
           <div v-for="group in promoGroups" :key="group.tag" class="sub-group">
             <h4 class="sub-group-title">
@@ -319,8 +321,9 @@ onMounted(loadPortraits)
 /* ===== 分组标题（与 Units 一致） ===== */
 .group-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 10px;
   margin: 22px 0 12px;
   font-size: 20px;
   font-weight: 800;
@@ -332,6 +335,12 @@ onMounted(loadPortraits)
   height: 20px;
   border-radius: 4px;
   background: var(--c-accent);
+}
+
+.group-note {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--c-text-3);
 }
 
 .group-count {
@@ -563,6 +572,18 @@ onMounted(loadPortraits)
 }
 
 @media (max-width: 575.98px) {
+  /* 手机端备注独占一行，与标题文字左对齐（让出左侧竖条 4px + 间距 10px） */
+  .group-title {
+    row-gap: 2px;
+  }
+
+  .group-note {
+    flex-basis: 100%;
+    padding-left: 14px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
   .sub-group {
     margin-left: 0;
   }
