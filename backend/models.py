@@ -68,3 +68,6 @@ class Portrait(db.Model):
     ver_yearmonth = db.Column(db.Integer, nullable=False)
     ver_code = db.Column(db.String(100), nullable=False)
     name = db.Column(db.Text, nullable=False)
+    tag = db.Column(db.String(100), nullable=False)
+    real_img = db.Column(db.Text)
+    is_verified = db.Column(db.Boolean)

@@ -55,10 +55,11 @@ event_model = api.model('Event', {
 })
 
 portrait_model = api.model('Portrait', {
-    'id': fields.String(description='公式照id'),
-    'ver_yearmonth': fields.String(required=True, description='公式照版本年月，格式 YYYYMM'),
-    'ver_code': fields.String(required=True, description='公式照版本代号'),
-    'name': fields.String(required=True, description='公式照名称'),
+    'id': fields.String(description='照片id'),
+    'ver_yearmonth': fields.String(required=True, description='照片年月，格式 YYYYMM'),
+    'ver_code': fields.String(required=True, description='公式照版本代号，仅tag为kabesha时使用'),
+    'name': fields.String(required=True, description='照片名称'),
+    'tag': fields.String(required=True, description='照片标签'),
 })
 
 knowledge_chat_model = api.model('KnowledgeChatRequest', {

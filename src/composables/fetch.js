@@ -1,10 +1,13 @@
 // import { useAuthStore } from '@/stores/auth'
 // import { storeToRefs } from 'pinia'
 
+// 后端 API 地址（图片等非 JSON 资源也会用到）
+export const API_BASE = 'https://zty0322.top/api'
+
 export function useApi() {
 
   // const baseUrl = 'http://118.196.20.148:5000/api'
-  const baseUrl = 'https://zty0322.top/api'
+  const baseUrl = API_BASE
   // const auth = useAuthStore()
   // const { token } = storeToRefs(auth)
 

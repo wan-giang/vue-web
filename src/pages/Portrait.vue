@@ -1,461 +1,505 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import PageHeader from '@/components/PageHeader.vue'
-import { useApi } from '@/composables/fetch'
+import Modal from '@/components/Modal.vue'
+import { useApi, API_BASE } from '@/composables/fetch'
 import { useIsMobile } from '@/composables/useIsMobile'
 
 const { isMobile } = useIsMobile()
 const { apiFetch } = useApi()
 
-const portraitItems = ref([])
+const portraitRows = ref([])
 const isLoading = ref(true)
-const expandedPortraitKeys = ref([])
-const galleryRefs = ref({})
-const galleryIndexes = ref({})
+const loadError = ref(false)
 
-const formatYearMonth = (ym) => {
-  const year = Math.floor(ym / 100)
-  const month = ym % 100
-  return `${year}年${month}月`
+// ===== 分类 =====
+const KABESHA = 'kabesha'
+
+// tag 统一小写去空格；没有 tag 的旧数据都是公式照，按 kabesha 处理
+const normalizeTag = (tag) => String(tag ?? '').trim().toLowerCase()
+const isKabesha = (row) => {
+  const tag = normalizeTag(row.tag)
+  return !tag || tag === KABESHA
 }
 
+// 宣传照子分类（按此顺序展示；未列出的 tag 归入「其它」放最后）
+const promoTagLabels = {
+  stage: '公演',
+  ep: 'EP',
+  vs: '综艺',
+  sport: '运动会'
+}
+const OTHER_TAG = '__other__'
+
+const getPromoTagLabel = (tag) => promoTagLabels[tag] || '其它'
+
+// ===== 工具 =====
+const toYearMonth = (ym) => Number(String(ym ?? '').trim()) || 0
+
+const formatYearMonth = (ym) => {
+  const n = toYearMonth(ym)
+  if (!n) return ''
+  return `${Math.floor(n / 100)}年${n % 100}月`
+}
+
+// 公式照：沿用原有官网图片地址
 const portraitWebsite = (verCode) => {
-  if (verCode === "-") {
-    return `https://www.snh48.com/images/member/`
+  if (verCode === '-') {
+    return 'https://www.snh48.com/images/member/'
   }
   return `https://snh48-group-member-girls-gsz-1301155593.cos.ap-shanghai.myqcloud.com/SNH48_GROUP_MEMBER_GIRLS_GSZ/image/snh48/${verCode}/`
 }
 
-const createPortraitTitle = (item, isCurrent) => {
-  if (isCurrent) {
-    return `当前公式照：${item.name}`
+// 单条记录 → 照片列表
+const buildPhotos = (row) => {
+  const ymLabel = formatYearMonth(row.ver_yearmonth)
+
+  if (isKabesha(row)) {
+    const base = portraitWebsite(row.ver_code)
+    return [
+      { src: `${base}zp_10290.jpg`, caption: '剧场公式照' },
+      ...[1, 2, 3, 4].map(i => ({
+        src: `${base}gs4_10290_${i}.jpg`,
+        caption: `官网公式照 (${i})`
+      }))
+    ]
   }
-  // return `${item.ver_yearmonth}公式照：${item.name}`
-  return `${item.name}`
+
+  // 其它 tag：由后端按 ver_code 提供
+  return [{
+    src: `${API_BASE}/img/${encodeURIComponent(row.ver_code)}.jpg`,
+    caption: ymLabel
+  }]
 }
 
-const orderedPortraitItems = computed(() => {
-  const sorted = [...portraitItems.value].sort((a, b) => a.verYearMonth - b.verYearMonth)
-  if (sorted.length === 0) {
-    return []
-  }
+// 同一分类下，相同 name 合并为一栏；栏内按 ver_yearmonth 降序，栏之间按最新的 ver_yearmonth 降序
+const groupByName = (rows) => {
+  const map = new Map()
+  rows.forEach(row => {
+    const name = String(row.name || '').trim() || '未命名'
+    if (!map.has(name)) map.set(name, [])
+    map.get(name).push(row)
+  })
 
-  const latestItem = sorted[sorted.length - 1]
-  const historyItems = sorted.slice(0, -1)
+  return [...map.entries()]
+    .map(([name, items]) => {
+      const sorted = [...items].sort((a, b) => toYearMonth(b.ver_yearmonth) - toYearMonth(a.ver_yearmonth))
+      const latest = formatYearMonth(sorted[0].ver_yearmonth)
+      const earliest = formatYearMonth(sorted[sorted.length - 1].ver_yearmonth)
+      const photos = sorted.flatMap(buildPhotos)
+      return {
+        key: `${sorted[0].tag}_${name}`,
+        name,
+        latestYm: toYearMonth(sorted[0].ver_yearmonth),
+        dateLabel: latest === earliest ? latest : `${earliest} – ${latest}`,
+        photos
+      }
+    })
+    .sort((a, b) => b.latestYm - a.latestYm)
+}
 
-  return [latestItem, ...historyItems].map((item, index) => ({
-    ...item,
-    isCurrent: index === 0,
-    title: createPortraitTitle(item, index === 0)
-  }))
+const kabeshaEntries = computed(() => {
+  const entries = groupByName(portraitRows.value.filter(isKabesha))
+  // 最新一期标记为「当前」
+  return entries.map((entry, index) => ({ ...entry, isCurrent: index === 0 }))
 })
 
-const setInitialExpandedPortrait = () => {
-  const [currentPortrait] = orderedPortraitItems.value
-  expandedPortraitKeys.value = currentPortrait ? [currentPortrait.key] : []
+const promoGroups = computed(() => {
+  const byTag = new Map()
+  portraitRows.value
+    .filter(row => !isKabesha(row))
+    .forEach(row => {
+      const tag = promoTagLabels[normalizeTag(row.tag)] ? normalizeTag(row.tag) : OTHER_TAG
+      if (!byTag.has(tag)) byTag.set(tag, [])
+      byTag.get(tag).push(row)
+    })
+
+  const order = [...Object.keys(promoTagLabels), OTHER_TAG]
+  return order
+    .filter(tag => byTag.has(tag))
+    .map(tag => ({
+      tag,
+      label: tag === OTHER_TAG ? '其它' : getPromoTagLabel(tag),
+      entries: groupByName(byTag.get(tag))
+    }))
+})
+
+const promoCount = computed(() => promoGroups.value.reduce((sum, g) => sum + g.entries.length, 0))
+
+// ===== 加载失败的图片（如后端未核查返回 404）不显示 =====
+const failedImgs = ref({})
+const markFailed = (src) => {
+  failedImgs.value[src] = true
+}
+const visiblePhotos = (entry) => entry.photos.filter(photo => !failedImgs.value[photo.src])
+const getThumb = (entry) => visiblePhotos(entry)[0]?.src || ''
+
+// ===== 弹框 =====
+const showModal = ref(false)
+const activeEntry = ref(null)
+const modalPhotos = computed(() => (activeEntry.value ? visiblePhotos(activeEntry.value) : []))
+
+const sliderRef = ref(null)
+const slideIndex = ref(0)
+
+const openEntry = async (entry) => {
+  activeEntry.value = entry
+  slideIndex.value = 0
+  showModal.value = true
+  await nextTick()
+  if (sliderRef.value) sliderRef.value.scrollLeft = 0
 }
 
-const isPortraitExpanded = (item) => {
-  if (!isMobile.value) {
-    return true
-  }
-  return expandedPortraitKeys.value.includes(item.key)
+const updateSlideIndex = () => {
+  const slider = sliderRef.value
+  if (!slider || slider.clientWidth === 0) return
+  slideIndex.value = Math.round(slider.scrollLeft / slider.clientWidth)
 }
 
-const togglePortrait = (key) => {
-  if (!isMobile.value) {
-    return
-  }
-
-  if (expandedPortraitKeys.value.includes(key)) {
-    expandedPortraitKeys.value = expandedPortraitKeys.value.filter(itemKey => itemKey !== key)
-    return
-  }
-
-  expandedPortraitKeys.value = [...expandedPortraitKeys.value, key]
+const scrollToSlide = (index) => {
+  const slider = sliderRef.value
+  if (!slider) return
+  const safeIndex = Math.max(0, Math.min(index, modalPhotos.value.length - 1))
+  slideIndex.value = safeIndex
+  slider.scrollTo({ left: slider.clientWidth * safeIndex, behavior: 'smooth' })
 }
 
-const setGalleryRef = (key, element) => {
-  if (element) {
-    galleryRefs.value[key] = element
-    return
-  }
-  delete galleryRefs.value[key]
-}
-
-const updateGalleryIndex = (key) => {
-  const gallery = galleryRefs.value[key]
-  if (!gallery || gallery.clientWidth === 0) {
-    return
-  }
-  galleryIndexes.value[key] = Math.round(gallery.scrollLeft / gallery.clientWidth)
-}
-
-const scrollGalleryTo = (key, nextIndex) => {
-  const gallery = galleryRefs.value[key]
-  if (!gallery) {
-    return
-  }
-
-  const safeIndex = Math.max(0, Math.min(nextIndex, 3))
-  galleryIndexes.value[key] = safeIndex
-  gallery.scrollTo({
-    left: gallery.clientWidth * safeIndex,
-    behavior: 'smooth'
-  })
-}
-
-const moveGallery = (key, delta) => {
-  const currentIndex = galleryIndexes.value[key] ?? 0
-  scrollGalleryTo(key, currentIndex + delta)
-}
-
-const getGsCaption = (index) => {
-  return `官网公式照 (${index + 1})`
-}
-
+// ===== 加载 =====
 const loadPortraits = async () => {
   isLoading.value = true
+  loadError.value = false
   try {
     const { ok, data } = await apiFetch('/portraits')
     if (!ok) {
-      alert('❌ 公式照数据加载失败')
+      loadError.value = true
       return
     }
-
-    portraitItems.value = (data ?? [])
-      .map(item => {
-        const baseUrl = portraitWebsite(item.ver_code)
-        return {
-          id: item.id,
-          key: `${item.ver_yearmonth}_${item.ver_code}`,
-          verYearMonth: item.ver_yearmonth,
-          ver_yearmonth: formatYearMonth(item.ver_yearmonth),
-          name: item.name,
-          zp: `${baseUrl}zp_10290.jpg`,
-          gsImages: [
-            `${baseUrl}gs4_10290_1.jpg`,
-            `${baseUrl}gs4_10290_2.jpg`,
-            `${baseUrl}gs4_10290_3.jpg`,
-            `${baseUrl}gs4_10290_4.jpg`
-          ]
-        }
-      })
-
-    setInitialExpandedPortrait()
+    portraitRows.value = Array.isArray(data) ? data : []
   } catch (e) {
     console.error('加载失败', e)
+    loadError.value = true
   } finally {
     isLoading.value = false
   }
 }
 
-onMounted(() => {
-  loadPortraits()
-})
+onMounted(loadPortraits)
 </script>
 
 <template>
-  <div class="page text-center">
+  <div class="page">
+    <PageHeader kicker="Gallery" title="图片" />
 
-      <section class="portrait-section">
-        <PageHeader kicker="Official Portrait" title="公式照展示" />
+    <div class="photo-groups">
+      <div v-if="isLoading" class="photo-loading">
+        <span class="spinner-border spinner-border-sm me-2"></span>正在加载…
+      </div>
+      <div v-else-if="loadError" class="photo-loading">❌ 图片数据加载失败</div>
+      <div v-else-if="!kabeshaEntries.length && !promoGroups.length" class="photo-loading">暂无图片数据</div>
 
-        <div v-if="isLoading" class="empty-tip"><span class="spinner-border spinner-border-sm me-2"></span>正在加载公式照…</div>
-        <div v-else-if="orderedPortraitItems.length === 0" class="empty-tip">暂无公式照数据</div>
+      <template v-else>
+        <!-- 公式照 -->
+        <section v-if="kabeshaEntries.length">
+          <h3 class="group-title">
+            <span>公式照</span>
+            <span class="group-count">{{ kabeshaEntries.length }}</span>
+          </h3>
+          <ul class="list-group photo-list mb-3">
+            <li v-for="entry in kabeshaEntries" :key="entry.key" class="list-group-item">
+              <button type="button" class="photo-row" @click="openEntry(entry)">
+                <span class="photo-thumb">
+                  <img v-if="getThumb(entry)" :src="getThumb(entry)" :alt="entry.name" loading="lazy" @error="markFailed(getThumb(entry))" />
+                  <i v-else class="fa-regular fa-image"></i>
+                </span>
+                <span class="photo-title-col">
+                  <span class="photo-title">
+                    <span v-if="entry.isCurrent" class="current-chip">当前</span>{{ entry.name }}
+                  </span>
+                  <span class="photo-sub">{{ entry.dateLabel }}</span>
+                </span>
+                <span class="photo-count">{{ visiblePhotos(entry).length }} 张<i class="fa-solid fa-chevron-right ms-2"></i></span>
+              </button>
+            </li>
+          </ul>
+        </section>
 
-        <div v-else class="portrait-list">
-          <article
-            v-for="item in orderedPortraitItems"
-            :key="item.key"
-            class="portrait-block"
-            :class="{ current: item.isCurrent }"
-          >
-            <button
-              v-if="isMobile"
-              type="button"
-              class="portrait-mobile-toggle"
-              @click="togglePortrait(item.key)"
-            >
-              <span class="portrait-title-wrap">
-                <span class="portrait-title">{{ item.title }}</span>
-              </span>
-              <span class="portrait-toggle-icon">{{ isPortraitExpanded(item) ? '收起' : '展开' }}</span>
-            </button>
+        <!-- 宣传照：按 tag 分子类 -->
+        <section v-if="promoGroups.length">
+          <h3 class="group-title">
+            <span>宣传照</span>
+            <span class="group-count">{{ promoCount }}</span>
+          </h3>
+          <div v-for="group in promoGroups" :key="group.tag" class="sub-group">
+            <h4 class="sub-group-title">
+              <span>{{ group.label }}</span>
+              <span class="group-count">{{ group.entries.length }}</span>
+            </h4>
+            <ul class="list-group photo-list mb-3">
+              <li v-for="entry in group.entries" :key="entry.key" class="list-group-item">
+                <button type="button" class="photo-row" @click="openEntry(entry)">
+                  <span class="photo-thumb">
+                    <img v-if="getThumb(entry)" :src="getThumb(entry)" :alt="entry.name" loading="lazy" @error="markFailed(getThumb(entry))" />
+                    <i v-else class="fa-regular fa-image"></i>
+                  </span>
+                  <span class="photo-title-col">
+                    <span class="photo-title">{{ entry.name }}</span>
+                    <span class="photo-sub">{{ entry.dateLabel }}</span>
+                  </span>
+                  <span class="photo-count">{{ visiblePhotos(entry).length }} 张<i class="fa-solid fa-chevron-right ms-2"></i></span>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </section>
+      </template>
+    </div>
 
-            <div v-else class="portrait-heading-row">
-              <h2 class="portrait-title">{{ item.title }}</h2>
-              <span class="portrait-date">{{ item.ver_yearmonth }}</span>
-            </div>
+    <!-- 照片弹框：电脑端全部列出，手机端左右滑动 -->
+    <Modal
+      v-model="showModal"
+      :title="activeEntry ? activeEntry.name : ''"
+      :show-confirm="false"
+      cancel-text="关闭"
+    >
+      <template v-if="activeEntry">
+        <div v-if="!modalPhotos.length" class="photo-loading">照片暂不可用</div>
 
-            <div v-if="isPortraitExpanded(item)" class="portrait-content">
-              <div v-if="!isMobile" class="portrait-desktop-grid">
-                <figure class="portrait-card portrait-card-zp">
-                  <img :src="item.zp" :alt="`${item.name} 正片`" loading="lazy" />
-                  <figcaption>剧场公式照</figcaption>
-                </figure>
-
-                <figure
-                  v-for="(img, index) in item.gsImages"
-                  :key="`${item.key}_desktop_${index}`"
-                  class="portrait-card"
-                >
-                  <img :src="img" :alt="`${item.name} gs${index + 1}`" loading="lazy" />
-                  <figcaption>{{ getGsCaption(index) }}</figcaption>
-                </figure>
-              </div>
-
-              <div v-else class="portrait-mobile-stack">
-                <figure class="portrait-card portrait-card-zp portrait-mobile-zp">
-                  <img :src="item.zp" :alt="`${item.name} 正片`" loading="lazy" />
-                  <figcaption>剧场公式照</figcaption>
-                </figure>
-
-                <div class="portrait-slider-shell">
-                  <div class="portrait-slider-head">
-                    <!-- <span class="slider-label">gs1 - gs4</span> -->
-                    <div class="slider-actions">
-                      <button
-                        type="button"
-                        class="slider-btn"
-                        :disabled="(galleryIndexes[item.key] ?? 0) === 0"
-                        @click="moveGallery(item.key, -1)"
-                      >
-                        上一张
-                      </button>
-                      <button
-                        type="button"
-                        class="slider-btn"
-                        :disabled="(galleryIndexes[item.key] ?? 0) === 3"
-                        @click="moveGallery(item.key, 1)"
-                      >
-                        下一张
-                      </button>
-                    </div>
-                  </div>
-
-                  <div
-                    :ref="element => setGalleryRef(item.key, element)"
-                    class="portrait-slider"
-                    @scroll="updateGalleryIndex(item.key)"
-                  >
-                    <figure
-                      v-for="(img, index) in item.gsImages"
-                      :key="`${item.key}_mobile_${index}`"
-                      class="portrait-card portrait-slide"
-                    >
-                      <img :src="img" :alt="`${item.name} gs${index + 1}`" loading="lazy" />
-                      <figcaption>{{ getGsCaption(index) }}</figcaption>
-                    </figure>
-                  </div>
-
-                  <div class="slider-dots">
-                    <button
-                      v-for="(_, index) in item.gsImages"
-                      :key="`${item.key}_dot_${index}`"
-                      type="button"
-                      class="slider-dot"
-                      :class="{ active: (galleryIndexes[item.key] ?? 0) === index }"
-                      @click="scrollGalleryTo(item.key, index)"
-                    >
-                      {{ index + 1 }}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </article>
+        <div v-else-if="!isMobile" class="modal-grid">
+          <figure v-for="photo in modalPhotos" :key="photo.src" class="photo-card">
+            <img :src="photo.src" :alt="`${activeEntry.name} ${photo.caption}`" loading="lazy" @error="markFailed(photo.src)" />
+            <figcaption v-if="photo.caption">{{ photo.caption }}</figcaption>
+          </figure>
         </div>
-      </section>
+
+        <div v-else class="slider-shell">
+          <div ref="sliderRef" class="photo-slider" @scroll="updateSlideIndex">
+            <figure v-for="photo in modalPhotos" :key="photo.src" class="photo-card photo-slide">
+              <img :src="photo.src" :alt="`${activeEntry.name} ${photo.caption}`" @error="markFailed(photo.src)" />
+              <figcaption v-if="photo.caption">{{ photo.caption }}</figcaption>
+            </figure>
+          </div>
+
+          <div v-if="modalPhotos.length > 1" class="slider-nav">
+            <button type="button" class="slider-btn" :disabled="slideIndex === 0" aria-label="上一张" @click="scrollToSlide(slideIndex - 1)">
+              <i class="fa-solid fa-chevron-left"></i>
+            </button>
+            <div class="slider-dots">
+              <button
+                v-for="(photo, index) in modalPhotos"
+                :key="`dot_${photo.src}`"
+                type="button"
+                class="slider-dot"
+                :class="{ active: slideIndex === index }"
+                :aria-label="`第 ${index + 1} 张`"
+                @click="scrollToSlide(index)"
+              ></button>
+            </div>
+            <button type="button" class="slider-btn" :disabled="slideIndex === modalPhotos.length - 1" aria-label="下一张" @click="scrollToSlide(slideIndex + 1)">
+              <i class="fa-solid fa-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+      </template>
+    </Modal>
   </div>
 </template>
 
 <style scoped>
-.portrait-section {
-  width: 100%;
+.photo-groups {
+  max-width: 1000px;
   margin: 0 auto;
-  padding: 0;
-  text-align: left;
 }
 
-.portrait-desc {
-  margin: 12px auto 0;
-  max-width: 760px;
-  font-size: 15px;
-  line-height: 1.7;
-  color: #6c5a28;
+.photo-loading {
+  text-align: center;
+  color: var(--c-text-3);
+  padding: 32px 0;
 }
 
-.portrait-list {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.portrait-block {
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--c-border);
-  background: var(--c-surface);
-  box-shadow: var(--shadow-sm);
-  padding: 24px;
-}
-
-.portrait-block.current {
-  border-color: rgba(242, 183, 5, 0.5);
-  background: linear-gradient(180deg, #fffaf0 0%, #ffffff 60%);
-  box-shadow: 0 18px 40px rgba(201, 151, 24, 0.14);
-}
-
-.portrait-heading-row {
+/* ===== 分组标题（与 Units 一致） ===== */
+.group-title {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 18px;
-}
-
-.portrait-title-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  text-align: left;
-}
-
-.portrait-title {
-  margin: 0;
-  font-size: clamp(22px, 3vw, 28px);
+  gap: 10px;
+  margin: 22px 0 12px;
+  font-size: 20px;
   font-weight: 800;
-  line-height: 1.3;
-  color: var(--c-text);
 }
 
-.portrait-date {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 98px;
-  padding: 7px 12px;
+.group-title::before {
+  content: '';
+  width: 4px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--c-accent);
+}
+
+.group-count {
+  padding: 1px 10px;
   border-radius: 999px;
-  background: rgba(242, 183, 5, 0.14);
-  color: #8f6f13;
+  background: var(--c-surface-2);
+  color: var(--c-text-2);
   font-size: 13px;
   font-weight: 700;
 }
 
-.portrait-content {
+.sub-group {
+  margin-left: 14px;
+}
+
+.sub-group-title {
   display: flex;
-  flex-direction: column;
-  gap: 18px;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--c-text-2);
 }
 
-.portrait-desktop-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 14px;
+/* ===== 列表（与 Units 一致：电脑端一行两个） ===== */
+.photo-list {
+  gap: 10px;
+  --bs-list-group-border-width: 0;
 }
 
-.portrait-mobile-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
+@media (min-width: 992px) {
+  .photo-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 
-.portrait-card {
-  margin: 0;
-  overflow: hidden;
-  border-radius: 16px;
-  background: var(--c-surface-2);
-  border: 1px solid var(--c-border);
-  box-shadow: var(--shadow-sm);
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
-}
-
-@media (hover: hover) {
-  .portrait-desktop-grid .portrait-card:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--shadow-lg);
+  .photo-list .list-group-item {
+    display: flex;
   }
 }
 
-.portrait-card img {
+.photo-list .list-group-item {
+  padding: 0;
+  border: 1px solid var(--c-border) !important;
+  border-radius: var(--radius-md) !important;
+  background: var(--c-surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.photo-list .list-group-item:hover {
+  border-color: var(--c-border-strong) !important;
+  box-shadow: var(--shadow-md);
+}
+
+.photo-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: var(--bs-list-group-item-padding-y, 8px) var(--bs-list-group-item-padding-x, 16px);
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.photo-thumb {
+  flex-shrink: 0;
+  width: 72px;
+  height: 96px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--c-surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--c-text-3);
+  font-size: 22px;
+}
+
+.photo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.photo-title-col {
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  word-break: break-word;
+}
+
+.photo-title {
+  font-weight: 600;
+  color: var(--c-text);
+}
+
+.photo-sub {
+  font-size: 13px;
+  color: var(--c-text-3);
+}
+
+.current-chip {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--c-accent-soft);
+  color: var(--c-accent-ink);
+  border: 1px solid rgba(242, 183, 5, 0.35);
+  font-size: 12px;
+  font-weight: 700;
+  vertical-align: 1px;
+}
+
+.photo-count {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--c-text-2);
+  white-space: nowrap;
+}
+
+/* ===== 弹框内照片 ===== */
+.photo-card {
+  margin: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-border);
+}
+
+.photo-card img {
   display: block;
   width: 100%;
   height: auto;
-  background: var(--c-surface-2);
 }
 
-.portrait-card figcaption {
-  padding: 10px 12px;
+.photo-card figcaption {
+  padding: 8px 10px;
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.08em;
   color: var(--c-text-2);
-  text-transform: uppercase;
   text-align: center;
 }
 
-.portrait-mobile-toggle {
-  width: 100%;
-  padding: 0;
-  border: none;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  margin-bottom: 14px;
+.modal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  align-items: start;
 }
 
-.portrait-toggle-icon {
-  flex-shrink: 0;
-  padding: 8px 12px;
-  border-radius: 999px;
-  background: rgba(242, 183, 5, 0.14);
-  color: #8f6f13;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.portrait-slider-shell {
+.slider-shell {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.portrait-slider-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.slider-label {
-  font-size: 14px;
-  font-weight: 800;
-  color: #6f5815;
-}
-
-.slider-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.slider-btn {
-  border: 1px solid rgba(242, 183, 5, 0.28);
-  border-radius: 999px;
-  background: #fffdf6;
-  color: #755c15;
-  padding: 8px 12px;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.slider-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.portrait-slider {
+.photo-slider {
   display: flex;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
@@ -463,74 +507,73 @@ onMounted(() => {
   -ms-overflow-style: none;
 }
 
-.portrait-slider::-webkit-scrollbar {
+.photo-slider::-webkit-scrollbar {
   display: none;
 }
 
-.portrait-slide {
+.photo-slide {
   flex: 0 0 100%;
   scroll-snap-align: start;
 }
 
+.photo-slide img {
+  max-height: 60vh;
+  object-fit: contain;
+}
+
+.slider-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.slider-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 183, 5, 0.35);
+  background: var(--c-surface);
+  color: var(--c-accent-ink);
+}
+
+.slider-btn:disabled {
+  opacity: 0.4;
+}
+
 .slider-dots {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .slider-dot {
-  width: 30px;
-  height: 30px;
+  width: 8px;
+  height: 8px;
+  padding: 0;
   border-radius: 999px;
-  border: 1px solid rgba(242, 183, 5, 0.28);
-  background: #fff;
-  color: #8a6f1d;
-  font-size: 12px;
-  font-weight: 700;
+  border: none;
+  background: var(--c-border-strong);
 }
 
 .slider-dot.active {
-  background: #f2b705;
-  border-color: #f2b705;
-  color: #fff;
+  width: 20px;
+  background: var(--c-accent);
 }
 
-.empty-tip {
-  padding: 36px 18px;
-  border-radius: var(--radius-lg);
-  background: var(--c-surface);
-  border: 1px dashed var(--c-border-strong);
-  color: var(--c-text-3);
-  font-size: 15px;
-  text-align: center;
-}
-
-@media (max-width: 768px) {
-  .portrait-section {
-    padding: 0;
+@media (max-width: 575.98px) {
+  .sub-group {
+    margin-left: 0;
   }
 
-  .portrait-block {
-    padding: 18px;
-    border-radius: 20px;
+  .photo-row {
+    gap: 12px;
   }
 
-  .portrait-mobile-toggle {
-    margin-bottom: 0;
-  }
-
-  .portrait-content {
-    margin-top: 8px;
-  }
-
-  .portrait-mobile-zp {
-    width: 100%;
-  }
-
-  .portrait-slider-head {
-    align-items: flex-start;
-    flex-direction: column;
+  .photo-thumb {
+    width: 60px;
+    height: 80px;
   }
 }
-
 </style>
