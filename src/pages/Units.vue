@@ -148,7 +148,7 @@ onUnmounted(() => {
         allowfullscreen
       ></iframe>
     </div>
-      <p class="featured-note">*视频来源于B站。相关推荐视频列表由B站自动生成，与本站无关，亦不代表本站立场。</p>
+      <p class="featured-note">*视频来源于B站。播放器提供的相关推荐视频列表由B站自动生成，与本站无关，亦不代表本站立场。</p>
     </section>
 
     <div class="unit-groups">

@@ -635,7 +635,7 @@ const canShowLiveButton = (startDateLike) => {
 
       <div v-if="!isEast8" class="tz-warning">
         <i class="fa-solid fa-earth-asia"></i>
-        <span><strong>注意：</strong>以下公演及活动所标出的时间，是您当前所在位置（{{ timezone }}）的时间，而非北京时间。</span>
+        <span><strong>注意：</strong>以下公演及活动所标出的时间，均按照您设备当前设置的时区（{{ timezone }}）显示，而非北京时间。（时区识别及时间转换均在您的设备本地完成，本站不会获取您的地理位置信息，也不会向服务器传输任何时区或地理位置信息。）</span>
       </div>
 
       <section class="filter-card surface">
