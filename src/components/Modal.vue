@@ -1,7 +1,7 @@
 <template>
   <Transition name="modal">
   <div v-if="modelValue" class="modal-mask" @click.self="close">
-    <div class="modal-container" role="dialog" aria-modal="true">
+    <div class="modal-container" role="dialog" aria-modal="true" :style="width ? { '--modal-width': width } : null">
       <div class="modal-head">
         <h3 class="modal-title">{{ title }}</h3>
         <button type="button" class="modal-x" aria-label="关闭" @click="close">
@@ -26,7 +26,9 @@ defineProps({
   title: { type: String, default: '提示' },
   cancelText: { type: String, default: '取消' },
   confirmText: { type: String, default: '确认' },
-  showConfirm: { type: Boolean, default: true }
+  showConfirm: { type: Boolean, default: true },
+  // 电脑端弹框宽度（任意 CSS 宽度），不传则为 800px；手机端始终全宽
+  width: { type: String, default: '' }
 })
 const emit = defineEmits(['update:modelValue', 'confirm'])
 
@@ -52,7 +54,7 @@ const confirm = () => emit('confirm')
 .modal-container {
   background: var(--c-surface);
   border-radius: var(--radius-lg);
-  width: 800px;
+  width: var(--modal-width, 800px);
   max-width: calc(100vw - 32px);
   padding: 24px;
   box-sizing: border-box;

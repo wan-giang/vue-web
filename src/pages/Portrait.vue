@@ -126,6 +126,16 @@ const promoGroups = computed(() => {
 
 const promoCount = computed(() => promoGroups.value.reduce((sum, g) => sum + g.entries.length, 0))
 
+// ===== 显示范围切换：全部 / 公式照 / 宣传照 =====
+const scopeOptions = [
+  { key: 'all', label: '全部' },
+  { key: 'kabesha', label: '公式照' },
+  { key: 'promo', label: '宣传照' }
+]
+const activeScope = ref('all')
+const showKabesha = computed(() => activeScope.value !== 'promo' && kabeshaEntries.value.length > 0)
+const showPromo = computed(() => activeScope.value !== 'kabesha' && promoGroups.value.length > 0)
+
 // ===== 加载失败的图片（如后端未核查返回 404）不显示 =====
 const failedImgs = ref({})
 const markFailed = (src) => {
@@ -146,6 +156,27 @@ const modalPhotos = computed(() => {
     caption: photo.caption || (photos.length > 1 ? `宣传照 (${index + 1})` : '宣传照')
   }))
 })
+
+// 电脑端弹框宽度随照片数变化：照片少时弹框收窄、每张略大，避免两侧大片留白。
+// 5 张一行时约 1600px；单列宽度 = 照片数对应的宽度
+const MODAL_COL_WIDTH = { 1: 460, 2: 400, 3: 360, 4: 320, 5: 300 }
+const MODAL_GAP = 12
+const MODAL_PADDING = 48 // Modal 左右 padding 合计
+const modalCols = computed(() => Math.min(Math.max(modalPhotos.value.length, 1), 5))
+const modalWidth = computed(() => {
+  const cols = modalCols.value
+  return `${cols * MODAL_COL_WIDTH[cols] + (cols - 1) * MODAL_GAP + MODAL_PADDING}px`
+})
+
+// 记录每张图的宽高比，电脑端据此限制卡片宽度，保证照片高度不超出弹框（无需上下滚动）
+const DEFAULT_RATIO = 2 / 3
+const imgRatios = ref({})
+const recordRatio = (src, event) => {
+  const { naturalWidth, naturalHeight } = event.target
+  if (naturalWidth && naturalHeight) {
+    imgRatios.value[src] = naturalWidth / naturalHeight
+  }
+}
 
 const sliderRef = ref(null)
 const slideIndex = ref(0)
@@ -196,7 +227,11 @@ onMounted(loadPortraits)
 
 <template>
   <div class="page">
-    <PageHeader kicker="Gallery" title="图片" />
+    <PageHeader
+      kicker="Gallery"
+      title="图片"
+      description="本站收录的周童玥历年公式照，以及她参与的各项活动的宣传照。点击栏目即可查看该栏目下的全部照片。"
+    />
 
     <div class="photo-groups">
       <div v-if="isLoading" class="photo-loading">
@@ -206,8 +241,25 @@ onMounted(loadPortraits)
       <div v-else-if="!kabeshaEntries.length && !promoGroups.length" class="photo-loading">暂无图片数据</div>
 
       <template v-else>
+        <div class="scope-filter" role="tablist" aria-label="图片类别">
+          <button
+            v-for="option in scopeOptions"
+            :key="option.key"
+            type="button"
+            role="tab"
+            class="scope-btn"
+            :class="{ active: activeScope === option.key }"
+            :aria-selected="activeScope === option.key"
+            @click="activeScope = option.key"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+
+        <div v-if="!showKabesha && !showPromo" class="photo-loading">该类别暂无图片</div>
+
         <!-- 公式照 -->
-        <section v-if="kabeshaEntries.length">
+        <section v-if="showKabesha">
           <h3 class="group-title">
             <span>公式照</span>
             <span class="group-count">{{ kabeshaEntries.length }}</span>
@@ -233,7 +285,7 @@ onMounted(loadPortraits)
         </section>
 
         <!-- 宣传照：按 tag 分子类 -->
-        <section v-if="promoGroups.length">
+        <section v-if="showPromo">
           <h3 class="group-title">
             <span>宣传照</span>
             <span class="group-count">{{ promoCount }}</span>
@@ -270,13 +322,25 @@ onMounted(loadPortraits)
       :title="activeEntry ? activeEntry.name : ''"
       :show-confirm="false"
       cancel-text="关闭"
+      :width="modalWidth"
     >
       <template v-if="activeEntry">
         <div v-if="!modalPhotos.length" class="photo-loading">照片暂不可用</div>
 
-        <div v-else-if="!isMobile" class="modal-grid">
-          <figure v-for="photo in modalPhotos" :key="photo.src" class="photo-card">
-            <img :src="photo.src" :alt="`${activeEntry.name} ${photo.caption}`" loading="lazy" @error="markFailed(photo.src)" />
+        <div v-else-if="!isMobile" class="modal-grid" :style="{ '--cols': modalCols }">
+          <figure
+            v-for="photo in modalPhotos"
+            :key="photo.src"
+            class="photo-card"
+            :style="{ '--ar': imgRatios[photo.src] || DEFAULT_RATIO }"
+          >
+            <img
+              :src="photo.src"
+              :alt="`${activeEntry.name} ${photo.caption}`"
+              loading="lazy"
+              @load="recordRatio(photo.src, $event)"
+              @error="markFailed(photo.src)"
+            />
             <figcaption v-if="photo.caption">{{ photo.caption }}</figcaption>
           </figure>
         </div>
@@ -351,6 +415,37 @@ onMounted(loadPortraits)
   text-align: center;
   color: var(--c-text-3);
   padding: 32px 0;
+}
+
+/* ===== 类别切换（与大事年表一致） ===== */
+.scope-filter {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  margin: 8px auto 14px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-border);
+}
+
+.scope-btn {
+  border: none;
+  background: transparent;
+  padding: 8px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--c-text-2);
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.scope-btn.active {
+  background: var(--c-surface);
+  color: var(--c-text);
+  box-shadow: var(--shadow-sm);
 }
 
 /* ===== 分组标题（与 Units 一致） ===== */
@@ -530,11 +625,25 @@ onMounted(loadPortraits)
   text-align: center;
 }
 
+/* 一行最多 5 张，不满一行时居中 */
 .modal-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 12px;
-  align-items: start;
+  --cols: 5;
+  --gap: 12px;
+  /* 照片最大高度：弹框内容区（最多 70vh，且给标题和底部按钮留出约 240px）减去图片标签的高度 */
+  --img-max-h: calc(min(70vh, 100vh - 240px) - 48px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--gap);
+}
+
+/* 卡片宽度取「平均分配的列宽」与「最大高度 × 宽高比」中较小者，照片永远不会高过 --img-max-h */
+.modal-grid .photo-card {
+  flex: 0 0 min(
+    calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols)),
+    calc(var(--img-max-h) * var(--ar))
+  );
 }
 
 .slider-shell {
