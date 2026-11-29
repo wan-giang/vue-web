@@ -68,7 +68,7 @@ const buildPhotos = (row) => {
   // 其它 tag：由后端按 ver_code 提供
   return [{
     src: `${API_BASE}/img/${encodeURIComponent(row.ver_code)}.jpg`,
-    caption: ymLabel
+    caption: '' // 宣传照的标签在弹框中按顺序编号，见 modalPhotos
   }]
 }
 
@@ -137,7 +137,15 @@ const getThumb = (entry) => visiblePhotos(entry)[0]?.src || ''
 // ===== 弹框 =====
 const showModal = ref(false)
 const activeEntry = ref(null)
-const modalPhotos = computed(() => (activeEntry.value ? visiblePhotos(activeEntry.value) : []))
+// 公式照保留原有标签；宣传照一组多张时从 1 开始编号（按实际显示的照片编号，跳过加载失败的）
+const modalPhotos = computed(() => {
+  if (!activeEntry.value) return []
+  const photos = visiblePhotos(activeEntry.value)
+  return photos.map((photo, index) => ({
+    ...photo,
+    caption: photo.caption || (photos.length > 1 ? `宣传照 (${index + 1})` : '宣传照')
+  }))
+})
 
 const sliderRef = ref(null)
 const slideIndex = ref(0)
@@ -274,11 +282,38 @@ onMounted(loadPortraits)
         </div>
 
         <div v-else class="slider-shell">
+          <div v-if="modalPhotos.length > 1" class="slider-hint">
+            <span><i class="fa-solid fa-hand-pointer me-1"></i>左右滑动切换照片</span>
+            <span class="slider-counter">{{ slideIndex + 1 }} / {{ modalPhotos.length }}</span>
+          </div>
+
+          <div class="slider-stage">
+          <button
+            v-if="modalPhotos.length > 1"
+            type="button"
+            class="slider-float slider-float-prev"
+            :disabled="slideIndex === 0"
+            aria-label="上一张"
+            @click="scrollToSlide(slideIndex - 1)"
+          >
+            <i class="fa-solid fa-chevron-left"></i>
+          </button>
           <div ref="sliderRef" class="photo-slider" @scroll="updateSlideIndex">
             <figure v-for="photo in modalPhotos" :key="photo.src" class="photo-card photo-slide">
               <img :src="photo.src" :alt="`${activeEntry.name} ${photo.caption}`" @error="markFailed(photo.src)" />
               <figcaption v-if="photo.caption">{{ photo.caption }}</figcaption>
             </figure>
+          </div>
+          <button
+            v-if="modalPhotos.length > 1"
+            type="button"
+            class="slider-float slider-float-next"
+            :disabled="slideIndex === modalPhotos.length - 1"
+            aria-label="下一张"
+            @click="scrollToSlide(slideIndex + 1)"
+          >
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
           </div>
 
           <div v-if="modalPhotos.length > 1" class="slider-nav">
@@ -525,9 +560,61 @@ onMounted(loadPortraits)
   scroll-snap-align: start;
 }
 
+/* 缩小照片高度，保证手机上提示、按钮、标签都在一屏内 */
 .photo-slide img {
-  max-height: 60vh;
+  height: 46vh;
+  height: 46svh;
   object-fit: contain;
+}
+
+.slider-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--c-accent-soft);
+  color: var(--c-accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.slider-counter {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.slider-stage {
+  position: relative;
+}
+
+.slider-float {
+  position: absolute;
+  top: calc(23vh - 18px);
+  top: calc(23svh - 18px);
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--c-text);
+  box-shadow: var(--shadow-md);
+  transition: opacity 0.2s ease;
+}
+
+.slider-float:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.slider-float-prev {
+  left: 8px;
+}
+
+.slider-float-next {
+  right: 8px;
 }
 
 .slider-nav {
