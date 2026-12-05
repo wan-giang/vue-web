@@ -587,6 +587,7 @@ const getVenueLabel = (venue) => {
     CKG: 'CKG48星梦剧院',
     CGT: 'CGT48星梦剧院',
     HZ: '杭州星梦空间',
+    MSL: 'MODERN SKY LAB',
     NA: '其它剧场'
   }
   if (!normalizedVenue) {
@@ -757,9 +758,9 @@ const canShowLiveButton = (startDateLike) => {
                 <div class="stage-actions d-flex justify-content-center justify-content-md-end align-items-center gap-2">
                   <!-- 判断 group 是否为“今日公演”，且是否距离开场30分钟之内，然后提供直播入口 -->
                   <template v-if="group === '今日公演' && canShowLiveButton(item.date)">
-                    <!-- SNH 或 time 为空 -->
+                    <!-- SNH、MSL 或 time 为空 -->
                     <a
-                      v-if="!item.time || item.time === 'SNH'"
+                      v-if="!item.time || item.time === 'SNH' || item.time === 'MSL'"
                       href="https://live.bilibili.com/48"
                       target="_blank"
                       class="btn btn-sm btn-success"
@@ -972,6 +973,7 @@ const canShowLiveButton = (startDateLike) => {
               <option value="GNZ">GNZ48星梦剧院</option>
               <option value="CKG">CKG48星梦剧院</option>
               <option value="CGT">CGT48星梦剧院</option>
+              <option value="MSL">MODERN SKY LAB</option>
               <option value="HZ">杭州星梦空间（无直播）</option>
               <option value="NA">其它剧场（无直播）</option>
             </datalist>
