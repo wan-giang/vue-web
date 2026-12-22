@@ -33,12 +33,12 @@ const hobbies = [{ icon: 'fa-solid fa-heart', text: '美女' }, { icon: 'fa-soli
 // team: 'sii' 为 Team SII 公演，'other' 为新生 / 企划公演
 const stages = [
   { name: 'Team SII《48Hz》公演', period: '2026.10.10 - ', team: 'sii', current: true },
-  { name: '《命运的X号》新生公演', period: '2023.05.02 - 2024.04.24', team: 'other' },
-  { name: 'Team SII《幻镜-B版》公演', period: '2023.05.26 - 2025.02.16', team: 'sii' },
-  { name: '《代号XII 2.0》新生公演', period: '2024.05.05 - 2025.03.12', team: 'other' },
-  { name: 'Team SII《幻镜-C版》公演', period: '2025.02.23 - 2025.07.27', team: 'sii' },
-  { name: 'Team SII《INTO THE LIGHT》公演', period: '2025.08.16 - 2026.10.02', team: 'sii' },
   { name: '2026全新公演企划《1&1 Anyone》公演', period: '2026.05.04 - 2026.06.12', team: 'other' },
+  { name: 'Team SII《INTO THE LIGHT》公演', period: '2025.08.16 - 2026.10.02', team: 'sii' },
+  { name: 'Team SII《幻镜-C版》公演', period: '2025.02.23 - 2025.07.27', team: 'sii' },
+  { name: '《代号XII 2.0》新生公演', period: '2024.05.05 - 2025.03.12', team: 'other' },
+  { name: 'Team SII《幻镜-B版》公演', period: '2023.05.26 - 2025.02.16', team: 'sii' },
+  { name: '《命运的X号》新生公演', period: '2023.05.02 - 2024.04.24', team: 'other' },
 ]
 
 const awards = [
