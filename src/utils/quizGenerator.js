@@ -119,18 +119,6 @@ const baikeCandidates = () => {
   choiceFact('加入所属', '周童玥是 SNH48 第几期生？', ['SNH48 十五期生', 'SNH48 十六期生', 'SNH48 十七期生', 'SNH48 十八期生', 'SNH48 十九期生'])
   choiceFact('应援色', '周童玥的应援色是？', ['💛 黄色', '💙 蓝色', '💜 紫色', '💗 粉色', '💚 绿色', '❤️ 红色'])
 
-  const height = parseInt(getInfo(personalInfo, '身高'), 10)
-  if (height) {
-    list.push({
-      key: 'baike_身高',
-      build: (rng) => ({
-        question: '周童玥的身高是？',
-        ...numberOptions(height, rng, v => `${v} cm`, 4),
-        explain: `周童玥的身高是 ${height} cm。`
-      })
-    })
-  }
-
   // quiz: false 的排名不出题
   awards.filter(award => award.quiz !== false).forEach(award => {
     const rank = parseInt(String(award.rank).replace(/\D/g, ''), 10)
@@ -176,24 +164,6 @@ const stageCandidates = (rawStages) => {
   if (!ended.length) return []
 
   const list = []
-  const codeLabels = [...new Set(ended.map(s => getStageCodeLabel(s.stage_code)))]
-
-  // 第 N 场属于哪套公演
-  list.push({
-    key: 'stage_code_of_session',
-    build: (rng) => {
-      const stage = pick(ended, rng)
-      const answer = getStageCodeLabel(stage.stage_code)
-      const distractors = pickDistractors(answer, codeLabels, rng)
-      const date = parseDate(stage.date)
-      return distractors && {
-        question: `周童玥的第 ${stage.session} 场公演，演出的是哪一套公演？`,
-        answer: `《${answer}》`,
-        distractors: distractors.map(d => `《${d}》`),
-        explain: `第 ${stage.session} 场公演${date ? `（${formatCN(date)}）` : ''}是《${answer}》。`
-      }
-    }
-  })
 
   // 每套公演的常规 Unit：该公演中表演超过 10 次的 regular unit（一套公演可能有多个）
   // 只统计 Team SII 公演、1&1 公演、新生公演（不含 Team X 等客串的公演）
