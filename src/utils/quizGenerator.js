@@ -65,12 +65,14 @@ const dateOptions = (date, rng) => {
   }
 }
 
-// 数字类：正确值 + 附近的 3 个值
-const numberOptions = (value, rng, format, spread = 5) => {
+// 数字类：正确值 + 附近的 3 个值（不超过 max；附近不够 3 个时向另一侧多取）
+const numberOptions = (value, rng, format, spread = 5, max = Infinity) => {
   const pool = []
   for (let o = -spread; o <= spread; o += 1) {
-    if (o !== 0 && value + o > 0) pool.push(value + o)
+    const v = value + o
+    if (o !== 0 && v > 0 && v <= max) pool.push(v)
   }
+  for (let v = value - spread - 1; pool.length < 3 && v > 0; v -= 1) pool.push(v)
   return {
     answer: format(value),
     distractors: shuffle(pool, rng).slice(0, 3).map(format)
@@ -137,7 +139,7 @@ const baikeCandidates = () => {
       key: `baike_award_${award.year}`,
       build: (rng) => ({
         question: `周童玥在 ${award.year} 年 ${award.title}中获得第几名？`,
-        ...numberOptions(rank, rng, v => `第 ${v} 名`),
+        ...numberOptions(rank, rng, v => `第 ${v} 名`, 5, 48), // 年度青春盛典只排到第 48 名
         explain: `${award.year} 年 ${award.title}：第 ${rank} 名${award.note ? `（${award.note}）` : ''}。`
       })
     })
