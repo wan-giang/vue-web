@@ -139,7 +139,7 @@ const baikeCandidates = () => {
       key: `baike_award_${award.year}`,
       build: (rng) => ({
         question: `周童玥在 ${award.year} 年 ${award.title}中获得第几名？`,
-        ...numberOptions(rank, rng, v => `第 ${v} 名`, 5, 48), // 年度青春盛典只排到第 48 名
+        ...numberOptions(rank, rng, v => `第 ${v} 名`, 3, 48), // 年度青春盛典只排到第 48 名
         explain: `${award.year} 年 ${award.title}：第 ${rank} 名${award.note ? `（${award.note}）` : ''}。`
       })
     })
