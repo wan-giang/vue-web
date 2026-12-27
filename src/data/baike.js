@@ -33,5 +33,5 @@ export const stages = [
 export const awards = [
   { year: '2026', title: 'SNH48 GROUP 年度青春盛典', rank: 'No.41', note: '年度梦想成员奖' },
   { year: '2025', title: 'SNH48 GROUP 年度青春盛典', rank: 'No.47', note: '年度梦想成员奖' },
-  { year: '2024', title: 'SNH48 GROUP 年度青春盛典', rank: 'No.53', note: '' },
+  { year: '2024', title: 'SNH48 GROUP 年度青春盛典', rank: 'No.53', note: '', quiz: false },
 ]

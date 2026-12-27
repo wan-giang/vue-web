@@ -129,7 +129,8 @@ const baikeCandidates = () => {
     })
   }
 
-  awards.forEach(award => {
+  // quiz: false 的排名不出题
+  awards.filter(award => award.quiz !== false).forEach(award => {
     const rank = parseInt(String(award.rank).replace(/\D/g, ''), 10)
     if (!rank) return
     list.push({
