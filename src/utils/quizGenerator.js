@@ -239,12 +239,11 @@ const stageCandidates = (rawStages) => {
 const eventCandidates = (rawEvents) => {
   const events = rawEvents
     .map(e => ({ ...e, parsed: parseDate(e.date), title: String(e.title || '').trim() }))
-    .filter(e => e.parsed && e.title)
+    .filter(e => e.parsed && e.title && e.is_imp === true) // 题目和选项都只用重要事件
   if (events.length < 4) return []
 
   const list = []
-  // 只用重要事件出题；干扰项和“同一天”判断仍用全部事件
-  events.filter(e => e.is_imp === true).forEach(event => {
+  events.forEach(event => {
     // 某件事发生在哪天
     list.push({
       key: `event_date_${event.id}`,
