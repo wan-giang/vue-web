@@ -213,9 +213,10 @@ const stageCandidates = (rawStages) => {
     })
   })
 
-  // 每套公演的常规 Unit（取该公演中出现次数最多的 regular unit）
+  // 每套公演的常规 Unit：该公演中表演超过 10 次的 regular unit（一套公演可能有多个）
   // 只统计 Team SII 公演、1&1 公演、新生公演（不含 Team X 等客串的公演）
   const UNIT_STAGE_TYPES = new Set(['Team SII', '11', '新生', 'New Members'])
+  const REGULAR_UNIT_MIN_TIMES = 10
   const regularByCode = new Map()
   ended.filter(stage => UNIT_STAGE_TYPES.has(String(stage.type || '').trim())).forEach(stage => {
     const units = Array.isArray(stage.unit) ? stage.unit : []
@@ -225,19 +226,29 @@ const stageCandidates = (rawStages) => {
       counts.set(u.name, (counts.get(u.name) || 0) + 1)
     })
   })
-  const mainUnit = new Map(
-    [...regularByCode.entries()].map(([code, counts]) => [code, [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]])
-  )
-  mainUnit.forEach((unitName, code) => {
+  const allUnitNames = [...new Set([...regularByCode.values()].flatMap(counts => [...counts.keys()]))]
+  regularByCode.forEach((counts, code) => {
+    const regularUnits = [...counts.entries()]
+      .filter(([, times]) => times > REGULAR_UNIT_MIN_TIMES)
+      .sort((a, b) => b[1] - a[1])
+      .map(([name]) => name)
+    if (!regularUnits.length) return
+    const label = getStageCodeLabel(code)
+    // 干扰项排除她在这套公演里表演过的所有 Unit，避免出现多个“看似正确”的选项
+    const pool = allUnitNames.filter(name => !counts.has(name))
+    const multiple = regularUnits.length > 1
     list.push({
       key: `stage_unit_${code}`,
       build: (rng) => {
-        const distractors = pickDistractors(unitName, [...mainUnit.values()], rng)
+        const answer = pick(regularUnits, rng)
+        const distractors = pickDistractors(answer, pool, rng)
         return distractors && {
-          question: `周童玥在《${getStageCodeLabel(code)}》公演中的常规 Unit 是？`,
-          answer: `《${unitName}》`,
+          question: multiple
+            ? `以下哪一个是周童玥在《${label}》公演中的常规 Unit？`
+            : `周童玥在《${label}》公演中的常规 Unit 是？`,
+          answer: `《${answer}》`,
           distractors: distractors.map(d => `《${d}》`),
-          explain: `周童玥在《${getStageCodeLabel(code)}》中的常规 Unit 是《${unitName}》。`
+          explain: `周童玥在《${label}》中的常规 Unit 是${regularUnits.map(n => `《${n}》`).join('、')}（表演超过 ${REGULAR_UNIT_MIN_TIMES} 次）。`
         }
       }
     })
