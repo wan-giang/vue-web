@@ -195,24 +195,6 @@ const stageCandidates = (rawStages) => {
     }
   })
 
-  // 里程碑场次的日期
-  const milestones = ended.filter(s => {
-    const n = parseInt(s.session, 10)
-    return n === 1 || n % 50 === 0
-  })
-  milestones.forEach(stage => {
-    const date = parseDate(stage.date)
-    if (!date) return
-    list.push({
-      key: `stage_milestone_${stage.session}`,
-      build: (rng) => ({
-        question: `周童玥的第 ${stage.session} 场公演是在哪一天？`,
-        ...dateOptions(date, rng),
-        explain: `第 ${stage.session} 场公演于 ${formatCN(date)} 演出《${getStageCodeLabel(stage.stage_code)}》。`
-      })
-    })
-  })
-
   // 每套公演的常规 Unit：该公演中表演超过 10 次的 regular unit（一套公演可能有多个）
   // 只统计 Team SII 公演、1&1 公演、新生公演（不含 Team X 等客串的公演）
   const UNIT_STAGE_TYPES = new Set(['Team SII', '11', '新生', 'New Members'])
@@ -264,7 +246,8 @@ const eventCandidates = (rawEvents) => {
   if (events.length < 4) return []
 
   const list = []
-  events.forEach(event => {
+  // 只用重要事件出题；干扰项和“同一天”判断仍用全部事件
+  events.filter(e => e.is_imp === true).forEach(event => {
     // 某件事发生在哪天
     list.push({
       key: `event_date_${event.id}`,
