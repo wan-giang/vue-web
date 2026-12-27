@@ -162,7 +162,7 @@ onMounted(loadQuiz)
     <PageHeader
       kicker="Quiz"
       title="知识答题"
-      :description="`每次随机出 ${QUESTION_COUNT} 道单选题，题目来自小周百科、公演记录和大事年表。每题只能作答一次，答完后可分享成绩或再来一套。`"
+      :description="`每次随机出 ${QUESTION_COUNT} 道单选题，题目来自小周百科、公演记录和大事年表。每题只能作答一次，答完后可分享成绩或再来一套。您的作答成绩不会上传到服务器。`"
     />
 
     <div class="quiz-wrap">
