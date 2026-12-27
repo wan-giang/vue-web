@@ -211,26 +211,23 @@ const stageCandidates = (rawStages) => {
   const allUnitNames = [...new Set([...regularByCode.values()].flatMap(counts => [...counts.keys()]))]
   regularByCode.forEach((counts, code) => {
     const regularUnits = [...counts.entries()]
-      .filter(([, times]) => times > REGULAR_UNIT_MIN_TIMES)
+      .filter(([, times]) => times >= REGULAR_UNIT_MIN_TIMES)
       .sort((a, b) => b[1] - a[1])
       .map(([name]) => name)
     if (!regularUnits.length) return
     const label = getStageCodeLabel(code)
     // 干扰项排除她在这套公演里表演过的所有 Unit，避免出现多个“看似正确”的选项
     const pool = allUnitNames.filter(name => !counts.has(name))
-    const multiple = regularUnits.length > 1
     list.push({
       key: `stage_unit_${code}`,
       build: (rng) => {
         const answer = pick(regularUnits, rng)
         const distractors = pickDistractors(answer, pool, rng)
         return distractors && {
-          question: multiple
-            ? `以下哪一个是周童玥在《${label}》公演中的常规 Unit？`
-            : `周童玥在《${label}》公演中的常规 Unit 是？`,
+          question: `以下哪一个是周童玥在《${label}》公演中的常规 Unit？（常规 Unit 指在该公演中表演大于等于 ${REGULAR_UNIT_MIN_TIMES} 次的 Unit）`,
           answer: `《${answer}》`,
           distractors: distractors.map(d => `《${d}》`),
-          explain: `周童玥在《${label}》中的常规 Unit 是${regularUnits.map(n => `《${n}》`).join('、')}（表演超过 ${REGULAR_UNIT_MIN_TIMES} 次）。`
+          explain: `周童玥在《${label}》中的常规 Unit 是${regularUnits.map(n => `《${n}》`).join('、')}（表演大于等于 ${REGULAR_UNIT_MIN_TIMES} 次）。`
         }
       }
     })
