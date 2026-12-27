@@ -165,7 +165,7 @@ const stageCandidates = (rawStages) => {
 
   const list = []
 
-  // 每套公演的常规 Unit：该公演中表演超过 10 次的 regular unit（一套公演可能有多个）
+  // 每套公演的常规 Unit：该公演中同一 Unit 名 + 同一站位至少表演 10 次的 regular unit（一套公演可能有多个）
   // 只统计 Team SII 公演、1&1 公演、新生公演（不含 Team X 等客串的公演）
   const UNIT_STAGE_TYPES = new Set(['Team SII', '11', '新生', 'New Members'])
   const REGULAR_UNIT_MIN_TIMES = 10
@@ -173,14 +173,21 @@ const stageCandidates = (rawStages) => {
   ended.filter(stage => UNIT_STAGE_TYPES.has(String(stage.type || '').trim())).forEach(stage => {
     const units = Array.isArray(stage.unit) ? stage.unit : []
     units.filter(u => u?.type === 'regular' && u.name).forEach(u => {
+      // 按 Unit 名 + 站位(pos) 分别计数：{ 公演代码: { Unit 名: { pos: 次数 } } }
       if (!regularByCode.has(stage.stage_code)) regularByCode.set(stage.stage_code, new Map())
       const counts = regularByCode.get(stage.stage_code)
-      counts.set(u.name, (counts.get(u.name) || 0) + 1)
+      const name = String(u.name).trim()
+      const pos = String(u.pos ?? '').trim()
+      if (!counts.has(name)) counts.set(name, new Map())
+      const posCounts = counts.get(name)
+      posCounts.set(pos, (posCounts.get(pos) || 0) + 1)
     })
   })
   const allUnitNames = [...new Set([...regularByCode.values()].flatMap(counts => [...counts.keys()]))]
   regularByCode.forEach((counts, code) => {
+    // 同一 Unit 名、同一站位至少表演 10 次才算常规 Unit
     const regularUnits = [...counts.entries()]
+      .map(([name, posCounts]) => [name, Math.max(...posCounts.values())])
       .filter(([, times]) => times >= REGULAR_UNIT_MIN_TIMES)
       .sort((a, b) => b[1] - a[1])
       .map(([name]) => name)
@@ -194,10 +201,10 @@ const stageCandidates = (rawStages) => {
         const answer = pick(regularUnits, rng)
         const distractors = pickDistractors(answer, pool, rng)
         return distractors && {
-          question: `以下哪一个是周童玥在《${label}》公演中的常规 Unit？（常规 Unit 指在该公演中表演大于等于 ${REGULAR_UNIT_MIN_TIMES} 次的 Unit）`,
+          question: `以下哪一个是周童玥在《${label}》公演中的常规 Unit？（常规 Unit 指在该公演中以同一站位表演至少 ${REGULAR_UNIT_MIN_TIMES} 次的 Unit）`,
           answer: `《${answer}》`,
           distractors: distractors.map(d => `《${d}》`),
-          explain: `周童玥在《${label}》中的常规 Unit 是${regularUnits.map(n => `《${n}》`).join('、')}（表演大于等于 ${REGULAR_UNIT_MIN_TIMES} 次）。`
+          explain: `周童玥在《${label}》中的常规 Unit 是${regularUnits.map(n => `《${n}》`).join('、')}（同一站位表演至少 ${REGULAR_UNIT_MIN_TIMES} 次）。`
         }
       }
     })
