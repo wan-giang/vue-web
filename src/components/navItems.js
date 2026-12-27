@@ -4,6 +4,7 @@ export const navItems = [
   { to: '/portrait', label: '图片', icon: 'fa-solid fa-camera-retro' },
   { to: '/stages', label: '公演及活动', icon: 'fa-solid fa-masks-theater' },
   { to: '/units', label: '舞台和MV', icon: 'fa-solid fa-film' },
+  { to: '/quiz', label: '知识答题', icon: 'fa-solid fa-circle-question' },
   { to: '/events', label: '大事年表', icon: 'fa-solid fa-timeline' },
   { to: '/about', label: '关于本站', icon: 'fa-solid fa-circle-info' },
   // { to: '/weibo', label: '微博', icon: 'fa-brands fa-weibo' },

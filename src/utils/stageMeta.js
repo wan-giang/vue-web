@@ -22,6 +22,9 @@ const stageLogoMap = {
   '48Hz': '48hz_lg.png'
 }
 
+export const isKnownStageCode = (stageCode) =>
+  Object.prototype.hasOwnProperty.call(stageCodeLabelMap, String(stageCode ?? '').trim())
+
 export const getStageCodeLabel = (stageCode) =>
   stageCodeLabelMap[stageCode] || stageCode || '-'
 
